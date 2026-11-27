@@ -170,6 +170,8 @@ function results(response: ServerResponse, query: string, origin: string) {
       )
     case 'nothing':
       return html(response, EMPTY_RESULTS)
+    case 'huge':
+      return html(response, 'x'.repeat(13 * 1024 * 1024))
     case 'changed':
       return html(response, '<html><body>One moment, please</body></html>')
     case 'refused':
@@ -268,6 +270,13 @@ test('Autoplius refusing is an error, sent once and never retried', async () => 
 test('a page that is neither results nor no results is an error, not an empty list', async () => {
   const { client } = await world()
   const answer = await client.call('autoplius_search', { query: 'changed' })
+  assert.equal(answer.isError, true)
+  assert.match(answer.text, /not one these tools can read/)
+})
+
+test('a page past the size limit is an error saying so, and is not read to its end', async () => {
+  const { client } = await world()
+  const answer = await client.call('autoplius_search', { query: 'huge' })
   assert.equal(answer.isError, true)
   assert.match(answer.text, /not one these tools can read/)
 })

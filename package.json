@@ -1,6 +1,6 @@
 {
   "name": "@lietuva-mcp/autoplius",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Autoplius.lt for Claude and any MCP client: search Lithuania's used cars and read a car's listing, as an anonymous visitor, politely paced. Zero dependencies.",
   "type": "module",
   "imports": {
