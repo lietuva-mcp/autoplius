@@ -48,5 +48,17 @@
     "mcp",
     "model-context-protocol",
     "claude"
-  ]
+  ],
+  "lietuva": {
+    "domain": "autoplius.lt",
+    "title": "Autoplius.lt",
+    "kind": "Used cars",
+    "summary": "Search used cars by price, year and mileage, and read a listing.",
+    "description": "Search used cars on Autoplius.lt by price, year and mileage, and read a listing: specs, VIN as given, description.",
+    "tags": [
+      "listings",
+      "cars"
+    ],
+    "dataLicence": null
+  }
 }
