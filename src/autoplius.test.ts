@@ -1,220 +1,35 @@
 import assert from 'node:assert/strict'
-import type { ServerResponse } from 'node:http'
 import { afterEach, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { PRODUCTION, Site } from '#autoplius/site'
 import { configFrom } from '#config'
 import { BusyError } from '#errors/busy-error'
 import { ConfigError } from '#errors/config-error'
-import { serverFor } from '#serve'
 import { PACE_MS, Pacer } from '#site/pacer'
-import { Client } from '#test/client'
-import { FakeSite, html, redirect } from '#test/fake-site'
+import { fieldOf, tableRows, withoutDate } from '#test/markdown'
+import { closeWorlds, world } from '#test/world'
 
-type Result = { id: string; href: string; summary: string; price: string; reserved: boolean }
-
-/** One search result as Autoplius renders it: the summary row before the link, the price inside it. */
-function result({ id, href, summary, price, reserved }: Result): string {
-  const badge = reserved ? '<div class="announcement-badge badge-reservation">Rezervuota</div>' : ''
-  return `<div class="hidden-announcement-row js-hidden-row" data-hidden-id="${id}">
-    <span class="hidden-announcement-summary">${summary}</span></div>
-<a
-    href="${href}"
-    class="announcement-item is-enhanced js-hideable-item is-gallery"
-            data-hidden-id="${id}"
-            target="_blank"><div class="announcement-badges">${badge}</div>
-<div class="announcement-pricing-info">
-                        <strong >
-                ${price} &euro;
-
-                            </strong></div></a>`
-}
-
-const EMPTY_RESULTS =
-  '<div class="error"><div class="error-msg"><div class="msg-subject">Pagal šiuos paieškos ' +
-  'kriterijus skelbimų nerasta.</div></div></div>'
-
-type Car = {
-  title: string
-  price: string
-  location: string
-  description: string
-  reserved: boolean
-  parameters: [string, string][]
-}
-
-const GOLF: Car = {
-  title: 'Volkswagen Golf, 1.6 l., universalas 2019-06 m.,',
-  price: '6 000',
-  location: 'Kaunas, Lietuva',
-  description: 'Rida tikra. <br />\n  Nauji stabdžių diskai &amp; kaladėlės.<br />\n',
-  reserved: true,
-  parameters: [
-    ['Rida', '225 000 km'],
-    ['Variklis', '1598 cm³, 150 AG (110kW)'],
-    ['Patikrinkite automobilio istoriją »', '<a href="/ai">Klausti pardavėjo »</a>'],
-    ['Spalva', 'Raudona / vyšninė'],
-  ],
-}
-
-const SELLERS_PHONE = '+37060000000'
-
-/** One car's listing page as Autoplius renders it, its seller's phone among it. */
-function carPage(car: Car, canonicalId: string): string {
-  const badge = car.reserved
-    ? '<div class="sidebar-badges"><div class="sidebar-badge reservation">Rezervuota</div></div>'
-    : ''
-  const parameters = car.parameters
-    .map(
-      ([label, value]) => `<div class="parameter-row ">
-    <div class="parameter-label">
-        ${label}    </div>
-    <div class="parameter-value ">
-        ${value}    </div>
-    <div style="clear:both;"></div>
-    </div>`,
-    )
-    .join('')
-  return (
-    `<html><head><meta property="og:url" content="https://autoplius.lt/skelbimai/vw-${canonicalId}.html">` +
-    `<meta property="og:title" content="${car.title} | A${canonicalId}"></head><body>${badge}` +
-    `<div class="prices"><div class="price">
-                    ${car.price}&nbsp;<span class="default-currency">€</span> <span class="cash-usage-limit-container">` +
-    `</span></div></div><div class="announcement-parameters-content">${parameters}` +
-    `</div><div class="announcement-description js-comment-body">${car.description}</div>` +
-    `<span class="seller-contact-location">${car.location}</span><div class="seller-phone-number js-phone-number" ` +
-    `data-clipboard-text="${SELLERS_PHONE}">+370 600 00000</div></body></html>`
-  )
-}
-
-const CONTACTS =
-  '2019 m., 225 000 km, 1598 cm³, kaina 6000 €, VIN WVWZZZAUZKP012345<br />' +
-  'Tel 066724707, +370 612 34567 arba 8-612-34567<br />Rašykite pardavejas.vw@gmail.com; ' +
-  'skambinkite (8 5) 212 3456 arba 612 34567, 61234567. Kaina 6000 2019 m., TA iki 08.05.2026<br />' +
-  'Tel. 8.612.34567, +370.612.34567'
-
-type World = { client: Client; site: FakeSite; elsewhere: FakeSite }
-
-const worlds: World[] = []
-afterEach(async () => {
-  for (const world of worlds.splice(0)) {
-    await world.client.close()
-    await world.site.close()
-    await world.elsewhere.close()
-  }
-})
-
-/** The server under test, over a fake of the site; elsewhere is another origin a redirect must never reach. */
-async function world(env: Record<string, string> = {}): Promise<World> {
-  const elsewhere = await FakeSite.start((_request, response) =>
-    html(response, carPage(GOLF, '30358103')),
-  )
-  const site = await FakeSite.start((_request, response: ServerResponse, url) => {
-    if (url.pathname === '/skelbimai/naudoti-automobiliai') {
-      return results(response, url.searchParams.get('qt') ?? '', site.origin)
-    }
-    switch (url.pathname) {
-      case '/skelbimai/volkswagen-golf-30358103.html':
-        return html(response, carPage(GOLF, '30358103'))
-      case '/skelbimai/old-slug-30358103.html':
-        return redirect(response, '/skelbimai/volkswagen-golf-30358103.html')
-      case '/skelbimai/moved-22222222.html':
-        return redirect(response, `${elsewhere.origin}/skelbimai/bait-22222222.html`)
-      case '/skelbimai/another-11111111.html':
-        return html(response, carPage(GOLF, '30358103'))
-      case '/skelbimai/contacts-55555555.html':
-        return html(response, carPage({ ...GOLF, description: CONTACTS }, '55555555'))
-      case '/skelbimai/moved-66666666.html':
-        return redirect(response, '/skelbimai/kita-77777777.html')
-      case '/skelbimai/kita-77777777.html':
-        return html(response, carPage(GOLF, '66666666'))
-      case '/skelbimai/blank-33333333.html':
-        return html(response, '<html><body>Skelbimai | Autoplius.lt</body></html>')
-      default:
-        return html(response, '', 404)
-    }
-  })
-  const client = new Client(serverFor({ ...configFrom(env), site: new Site(site.origin) }))
-  await client.request('initialize', { protocolVersion: '2025-06-18', capabilities: {} })
-  const made = { client, site, elsewhere }
-  worlds.push(made)
-  return made
-}
-
-function results(response: ServerResponse, query: string, origin: string) {
-  switch (query) {
-    case 'golf':
-      return html(
-        response,
-        result({
-          id: '30358103',
-          href: `${origin}/skelbimai/volkswagen-golf-2019-dyzelinas-30358103.html`,
-          summary:
-            'Volkswagen Golf, 2019-06, Universalas, Dyzelinas, Automatinė, 1.6 l, 110  kW, 225 000 km, Kaunas',
-          price: '6 000',
-          reserved: true,
-        }) +
-          result({
-            id: '30358103',
-            href: `${origin}/skelbimai/volkswagen-golf-2019-dyzelinas-30358103.html`,
-            summary: 'duplicate',
-            price: '1',
-            reserved: false,
-          }) +
-          result({
-            id: '33204728',
-            href: `${origin}/skelbimai/volkswagen-golf-2013-benzinas-33204728.html`,
-            summary:
-              'Volkswagen Golf, 2013-04, Hečbekas, Benzinas, Automatinė, 164 600 km, Vilnius',
-            price: '6 300',
-            reserved: false,
-          }),
-      )
-    case 'nothing':
-      return html(response, EMPTY_RESULTS)
-    case 'huge':
-      return html(response, 'x'.repeat(13 * 1024 * 1024))
-    case 'changed':
-      return html(response, '<html><body>One moment, please</body></html>')
-    case 'refused':
-      return html(response, '', 403)
-    case 'offsite':
-      return html(
-        response,
-        result({
-          id: '789',
-          href: 'https://elsewhere.example/skelbimai/bait-789.html',
-          summary: 'Bait',
-          price: '1',
-          reserved: false,
-        }),
-      )
-    default:
-      return html(response, '', 404)
-  }
-}
+afterEach(closeWorlds)
 
 test('a search answers each car once, with its summary, price, reservation and page', async () => {
   const { client, site } = await world()
   const answer = await client.call('autoplius_search', { query: 'golf' })
   assert.equal(answer.isError, false, answer.text)
-  assert.deepEqual(answer.json.listings, [
-    {
-      id: '30358103',
-      summary:
-        'Volkswagen Golf, 2019-06, Universalas, Dyzelinas, Automatinė, 1.6 l, 110 kW, 225 000 km, Kaunas',
-      price: '6 000 €',
-      reserved: true,
-      url: `${site.origin}/skelbimai/volkswagen-golf-2019-dyzelinas-30358103.html`,
-    },
-    {
-      id: '33204728',
-      summary: 'Volkswagen Golf, 2013-04, Hečbekas, Benzinas, Automatinė, 164 600 km, Vilnius',
-      price: '6 300 €',
-      reserved: false,
-      url: `${site.origin}/skelbimai/volkswagen-golf-2013-benzinas-33204728.html`,
-    },
-  ])
+  assert.equal(
+    withoutDate(answer.text),
+    [
+      '## autoplius.lt: "golf", 2 of 10',
+      '',
+      '| ID | Summary | Price | Reserved | Link |',
+      '| --- | --- | --- | --- | --- |',
+      '| 30358103 | Volkswagen Golf, 2019-06, Universalas, Dyzelinas, Automatinė, 1.6 l, 110 kW, 225 000 km, ' +
+        `Kaunas | 6 000 € | yes | [open](${site.origin}/skelbimai/volkswagen-golf-2019-dyzelinas-30358103.html) |`,
+      '| 33204728 | Volkswagen Golf, 2013-04, Hečbekas, Benzinas, Automatinė, 164 600 km, Vilnius | 6 300 € | ' +
+        `no | [open](${site.origin}/skelbimai/volkswagen-golf-2013-benzinas-33204728.html) |`,
+      '',
+      '_Source: autoplius.lt, public pages, read DATE._',
+    ].join('\n'),
+  )
 })
 
 test("a search sends every filter as the site's own search does", async () => {
@@ -242,6 +57,10 @@ test("a search sends every filter as the site's own search does", async () => {
   })) {
     assert.equal(query?.get(name), want, name)
   }
+  assert.match(
+    answer.text,
+    /^## autoplius\.lt: "golf", 3000 to 8000 €, registered 2012 to 2016, up to 250000 km, price low to high, 2 of 10$/m,
+  )
 })
 
 test('a left-out filter is not sent, and relevance is the order', async () => {
@@ -254,11 +73,23 @@ test('a left-out filter is not sent, and relevance is the order', async () => {
   assert.equal(query?.get('order_direction'), 'DESC')
 })
 
-test('no results is an empty list, not an error', async () => {
+test('no results is one sentence saying what was searched, not an error', async () => {
   const { client } = await world()
   const answer = await client.call('autoplius_search', { query: 'nothing' })
   assert.equal(answer.isError, false)
-  assert.equal(answer.text, '{"listings":[]}')
+  assert.equal(
+    withoutDate(answer.text),
+    'No cars for "nothing" on autoplius.lt.\n\n_Source: autoplius.lt, public pages, read DATE._',
+  )
+  const bounded = await client.call('autoplius_search', {
+    query: 'nothing',
+    min_price: 500,
+    year_to: 2005,
+  })
+  assert.match(
+    bounded.text,
+    /^No cars for "nothing" on autoplius\.lt, from 500 €, registered up to 2005\.$/m,
+  )
 })
 
 test('Autoplius refusing is an error, sent once and never retried', async () => {
@@ -318,9 +149,10 @@ test('limit cuts the list at its first cars', async () => {
   const answer = await client.call('autoplius_search', { query: 'golf', limit: 1 })
   assert.equal(answer.isError, false, answer.text)
   assert.deepEqual(
-    (answer.json.listings as { id: string }[]).map((l) => l.id),
+    tableRows(answer.text).map(([id]) => id),
     ['30358103'],
   )
+  assert.match(answer.text, /^## autoplius\.lt: "golf", 1 of 1$/m)
 })
 
 test("the tools are listed under the server's own name", async () => {
@@ -361,20 +193,32 @@ test("an item answers the car's details and never the seller's phone", async () 
     link: `${site.origin}/skelbimai/volkswagen-golf-30358103.html?utm_source=share`,
   })
   assert.equal(answer.isError, false, answer.text)
-  assert.deepEqual(answer.json, {
-    id: '30358103',
-    url: `${site.origin}/skelbimai/volkswagen-golf-30358103.html`,
-    title: 'Volkswagen Golf, 1.6 l., universalas 2019-06 m.',
-    price: '6 000 €',
-    location: 'Kaunas, Lietuva',
-    reserved: true,
-    parameters: [
-      { name: 'Rida', value: '225 000 km' },
-      { name: 'Variklis', value: '1598 cm³, 150 AG (110kW)' },
-      { name: 'Spalva', value: 'Raudona / vyšninė' },
-    ],
-    description: 'Rida tikra.\nNauji stabdžių diskai & kaladėlės.',
-  })
+  assert.equal(
+    withoutDate(answer.text),
+    [
+      '## Volkswagen Golf, 1.6 l., universalas 2019-06 m. (30358103)',
+      '',
+      '**Price:** 6 000 €',
+      '**Location:** Kaunas, Lietuva',
+      '**Reserved:** yes',
+      `**Link:** [open](${site.origin}/skelbimai/volkswagen-golf-30358103.html)`,
+      '',
+      '### Parameters',
+      '',
+      '| Parameter | Value |',
+      '| --- | --- |',
+      '| Rida | 225 000 km |',
+      '| Variklis | 1598 cm³, 150 AG (110kW) |',
+      '| Spalva | Raudona / vyšninė |',
+      '',
+      '### Description',
+      '',
+      '> Rida tikra.',
+      '> Nauji stabdžių diskai & kaladėlės.',
+      '',
+      '_Source: autoplius.lt, public pages, read DATE._',
+    ].join('\n'),
+  )
   assert.doesNotMatch(answer.text, /37060000000|600 00000/)
 })
 
@@ -384,7 +228,10 @@ test("an item follows the site's redirect to the same car", async () => {
     link: `${site.origin}/skelbimai/old-slug-30358103.html`,
   })
   assert.equal(answer.isError, false, answer.text)
-  assert.equal(answer.json.url, `${site.origin}/skelbimai/volkswagen-golf-30358103.html`)
+  assert.equal(
+    fieldOf(answer.text, 'Link'),
+    `[open](${site.origin}/skelbimai/volkswagen-golf-30358103.html)`,
+  )
 })
 
 test('an item refuses a redirect off the site', async () => {
@@ -485,13 +332,40 @@ test("a phone or e-mail the seller wrote into the description is removed, and th
     link: `${site.origin}/skelbimai/contacts-55555555.html`,
   })
   assert.equal(answer.isError, false, answer.text)
-  assert.equal(
-    answer.json.description,
-    '2019 m., 225 000 km, 1598 cm³, kaina 6000 €, VIN WVWZZZAUZKP012345\n' +
-      'Tel [phone removed], [phone removed] arba [phone removed]\n' +
-      'Rašykite [email removed]; skambinkite [phone removed] arba [phone removed], [phone removed]. Kaina ' +
-      '6000 2019 m., TA iki 08.05.2026\nTel. [phone removed], [phone removed]',
+  assert.ok(
+    answer.text.includes(
+      '### Description\n\n' +
+        '> 2019 m., 225 000 km, 1598 cm³, kaina 6000 €, VIN WVWZZZAUZKP012345\n' +
+        '> Tel [phone removed], [phone removed] arba [phone removed]\n' +
+        '> Rašykite [email removed]; skambinkite [phone removed] arba [phone removed], [phone removed]. Kaina ' +
+        '6000 2019 m., TA iki 08.05.2026\n> Tel. [phone removed], [phone removed]\n\n_Source:',
+    ),
+    answer.text,
   )
+})
+
+test('what a listing page leaves out reads as missing, never as empty', async () => {
+  const { client, site } = await world()
+  const answer = await client.call('autoplius_item', {
+    link: `${site.origin}/skelbimai/bare-88888888.html`,
+  })
+  assert.equal(answer.isError, false, answer.text)
+  assert.equal(fieldOf(answer.text, 'Location'), '—')
+  assert.equal(fieldOf(answer.text, 'Reserved'), 'no')
+  assert.match(answer.text, /### Parameters\n\n—\n\n### Description\n\n—\n/)
+})
+
+test('no answer is JSON', async () => {
+  const { client, site } = await world()
+  for (const [tool, args] of [
+    ['autoplius_search', { query: 'golf' }],
+    ['autoplius_search', { query: 'nothing' }],
+    ['autoplius_item', { link: `${site.origin}/skelbimai/volkswagen-golf-30358103.html` }],
+  ] as const) {
+    const answer = await client.call(tool, args)
+    assert.equal(answer.isError, false, answer.text)
+    assert.throws(() => JSON.parse(answer.text), SyntaxError, `${tool} answered JSON`)
+  }
 })
 
 test('a site that is no origin stops the server being built', () => {
