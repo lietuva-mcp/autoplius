@@ -24,10 +24,17 @@ const BOUNDS = {
 } as const
 type Bound = keyof typeof BOUNDS
 const BOUND_NAMES = Object.keys(BOUNDS) as Bound[]
-type Bounds = Record<Bound, number | null>
+export type Bounds = Record<Bound, number | null>
 
-/** An autoplius_search call, believed: the search page's query, in the site's own names, and the limit. */
-export type Search = { query: URLSearchParams; limit: number }
+/**
+ * An autoplius_search call, believed: the search page's query, in the site's own names, and the limit; then what was
+ * asked, in the call's own terms, for the answer to name.
+ */
+export type Search = {
+  query: URLSearchParams
+  limit: number
+  asked: { words: string; bounds: Bounds; order: Order }
+}
 
 /**
  * An autoplius_search call's arguments, checked against what the tool lists: a client does not hold a call to the
@@ -62,7 +69,8 @@ export function searchFrom(args: Record<string, unknown>): Search {
   if (limit < 1 || limit > MAX_LISTINGS) {
     throw new ArgumentError(`limit must be 1 to ${MAX_LISTINGS}`)
   }
-  const ordering = ORDERINGS[isOrder(order) ? order : 'relevance']
+  const ordered = isOrder(order) ? order : 'relevance'
+  const ordering = ORDERINGS[ordered]
   const values = new URLSearchParams({
     qt: query,
     order_by: ordering.by,
@@ -73,7 +81,7 @@ export function searchFrom(args: Record<string, unknown>): Search {
     if (bound !== null) values.set(BOUNDS[name], String(bound))
   }
   values.sort()
-  return { query: values, limit }
+  return { query: values, limit, asked: { words: query, bounds, order: ordered } }
 }
 
 /** An argument that is not the type the tool lists: said as the call's shape being wrong. */
