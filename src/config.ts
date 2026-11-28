@@ -1,5 +1,5 @@
 import { PRODUCTION, type Site } from '#autoplius/site'
-import { ConfigError } from '#errors'
+import { ConfigError } from '#errors/config-error'
 import { VERSION } from '#version'
 
 export type Config = {

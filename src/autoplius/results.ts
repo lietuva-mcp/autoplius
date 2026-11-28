@@ -1,6 +1,6 @@
 import type { Search } from '#autoplius/args'
 import { LISTING_PATH, parsedUrl } from '#autoplius/site'
-import { UnreadableError } from '#errors'
+import { UnreadableError } from '#errors/unreadable-error'
 import { unescaped } from '#site/html'
 
 /** One search result, in the site's own words. */
@@ -34,10 +34,7 @@ export function searchUrl(site: URL, search: Search): URL {
 /** The first limit results of a search page, each once, in the page's order. */
 export function readResults(page: string, site: URL, limit: number): Listing[] {
   if (page.includes(NO_RESULTS)) return []
-  const summaries = new Map<string, string>()
-  for (const [, id, summary] of page.matchAll(SUMMARY_ROW)) {
-    if (id !== undefined && !summaries.has(id)) summaries.set(id, plain(summary ?? ''))
-  }
+  const summaries = summariesById(page)
   const listings: Listing[] = []
   const seen = new Set<string>()
   for (const found of page.matchAll(RESULT_LINK)) {
@@ -45,10 +42,7 @@ export function readResults(page: string, site: URL, limit: number): Listing[] {
     if (link === null) throw new UnreadableError()
     if (seen.has(link.id)) continue
     seen.add(link.id)
-    // A result is its link's element: past its </a> is the next result's, or the page's, markup.
-    const rest = page.slice(found.index + found[0].length)
-    const end = rest.indexOf('</a>')
-    const result = end < 0 ? rest : rest.slice(0, end)
+    const result = resultMarkup(page, found)
     const price = plain(RESULT_PRICE.exec(result)?.[1] ?? '')
     const summary = summaries.get(link.id) ?? ''
     if (price === '' || summary === '') throw new UnreadableError()
@@ -63,6 +57,22 @@ export function readResults(page: string, site: URL, limit: number): Listing[] {
   }
   if (listings.length === 0) throw new UnreadableError()
   return listings
+}
+
+/** Each result's summary by its listing id, the first one given for it. */
+function summariesById(page: string): Map<string, string> {
+  const summaries = new Map<string, string>()
+  for (const [, id, summary] of page.matchAll(SUMMARY_ROW)) {
+    if (id !== undefined && !summaries.has(id)) summaries.set(id, plain(summary ?? ''))
+  }
+  return summaries
+}
+
+/** A result is its link's element: past its </a> is the next result's, or the page's, markup. */
+function resultMarkup(page: string, link: RegExpExecArray): string {
+  const rest = page.slice(link.index + link[0].length)
+  const end = rest.indexOf('</a>')
+  return end < 0 ? rest : rest.slice(0, end)
 }
 
 /**

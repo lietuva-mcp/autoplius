@@ -1,4 +1,4 @@
-import { ConfigError } from '#errors'
+import { ConfigError } from '#errors/config-error'
 
 /** A car's listing page: its slug, then its id. */
 export const LISTING_PATH = /^\/skelbimai\/[^/]+-([1-9]\d{0,11})\.html$/

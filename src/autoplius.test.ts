@@ -4,10 +4,12 @@ import { afterEach, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { PRODUCTION, Site } from '#autoplius/site'
 import { configFrom } from '#config'
-import { BusyError, ConfigError } from '#errors'
+import { BusyError } from '#errors/busy-error'
+import { ConfigError } from '#errors/config-error'
 import { serverFor } from '#serve'
 import { PACE_MS, Pacer } from '#site/pacer'
-import { Client, FakeSite, html, redirect } from '#test/fixture'
+import { Client } from '#test/client'
+import { FakeSite, html, redirect } from '#test/fake-site'
 
 type Result = { id: string; href: string; summary: string; price: string; reserved: boolean }
 

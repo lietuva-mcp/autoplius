@@ -1,6 +1,7 @@
 import { plain } from '#autoplius/results'
 import { LISTING_PATH, parsedUrl } from '#autoplius/site'
-import { RedirectedError, UnreadableError } from '#errors'
+import { RedirectedError } from '#errors/redirected-error'
+import { UnreadableError } from '#errors/unreadable-error'
 import { unescaped } from '#site/html'
 
 /**
@@ -70,19 +71,25 @@ export function readItem(page: string, id: string, at: URL): Item {
     location: plain(LOCATION.exec(page)?.[1] ?? ''),
     reserved: page.includes(RESERVED),
     // Never null: an agent reading "parameters" must not have to tell no rows from a missing field.
-    parameters: [],
+    parameters: parameters(page),
     description: withoutContacts(paragraphs(DESCRIPTION.exec(page)?.[1] ?? '')),
   }
+  if (item.title === '') throw new UnreadableError()
+  return item
+}
+
+/** The listing's parameter rows that are about the car, in the page's order. */
+function parameters(page: string): Parameter[] {
+  const rows: Parameter[] = []
   for (const [, label, value] of page.matchAll(PARAMETER_ROW)) {
     const name = plain((label ?? '').replace(TAG, ''))
     const text = plain((value ?? '').replace(TAG, ''))
     // "»" marks the site's own calls to act (ask the seller, check the history), not the car's.
     if (name !== '' && text !== '' && !`${name}${text}`.includes('»')) {
-      item.parameters.push({ name, value: text })
+      rows.push({ name, value: text })
     }
   }
-  if (item.title === '') throw new UnreadableError()
-  return item
+  return rows
 }
 
 /** The listing the page says it is, or "" for a page that names none. */

@@ -2,7 +2,7 @@ import { DEFAULT_LISTINGS, MAX_LISTINGS, MAX_QUERY, ORDERS, searchFrom } from '#
 import { readItem } from '#autoplius/item'
 import { readResults, searchUrl } from '#autoplius/results'
 import { LISTING_PATH, type Site } from '#autoplius/site'
-import { ArgumentError } from '#errors'
+import { ArgumentError } from '#errors/argument-error'
 import type { Content, ToolAnnotations } from '#mcp/protocol'
 import type { Tool } from '#mcp/server'
 import type { Reader } from '#site/reader'
