@@ -5,10 +5,18 @@ import { serverFor } from '#serve'
 import { Client } from '#test/client'
 import { FakeSite, html, redirect } from '#test/fake-site'
 
-type Result = { id: string; href: string; summary: string; price: string; reserved: boolean }
+type Result = {
+  id: string
+  href: string
+  summary: string
+  price: string
+  reserved: boolean
+  /** The price before a discount, struck through beside the asking price. */
+  was?: string
+}
 
 /** One search result as Autoplius renders it: the summary row before the link, the price inside it. */
-function result({ id, href, summary, price, reserved }: Result): string {
+function result({ id, href, summary, price, reserved, was }: Result): string {
   const badge = reserved ? '<div class="announcement-badge badge-reservation">Rezervuota</div>' : ''
   return `<div class="hidden-announcement-row js-hidden-row" data-hidden-id="${id}">
     <span class="hidden-announcement-summary">${summary}</span></div>
@@ -19,9 +27,24 @@ function result({ id, href, summary, price, reserved }: Result): string {
             target="_blank"><div class="announcement-badges">${badge}</div>
 <div class="announcement-pricing-info">
                         <strong >
-                ${price} &euro;
+                ${was === undefined ? `${price} &euro;` : discounted(price, was)}
 
                             </strong></div></a>`
+}
+
+/** A discounted car's price as Autoplius renders it, the old one after it. */
+function discounted(price: string, was: string): string {
+  const now = price === '' ? '' : `${price} &euro;`
+  return `<span class="promotion">
+                    <span class="promo-price">
+                        ${now}
+                    </span>
+                </span>
+                <span class="strike">
+                    <span>
+                        ${was} &euro;
+                    </span>
+                </span>`
 }
 
 const EMPTY_RESULTS =
@@ -173,6 +196,37 @@ function results(response: ServerResponse, query: string, origin: string) {
             price: '6 300',
             reserved: false,
           }),
+      )
+    case 'lexus':
+      return html(
+        response,
+        result({
+          id: '33204728',
+          href: `${origin}/skelbimai/lexus-rx-450h-33204728.html`,
+          summary: 'Lexus RX 450h, 2019-04, Visureigis, Vilnius',
+          price: '45 900',
+          reserved: false,
+        }) +
+          result({
+            id: '33149554',
+            href: `${origin}/skelbimai/lexus-rx-450h-33149554.html`,
+            summary: 'Lexus RX 450h, 2024-01, Visureigis, Kaunas',
+            price: '81 044',
+            was: '95 866',
+            reserved: false,
+          }),
+      )
+    case 'blank discount':
+      return html(
+        response,
+        result({
+          id: '33149554',
+          href: `${origin}/skelbimai/lexus-rx-450h-33149554.html`,
+          summary: 'Lexus RX 450h, 2024-01, Visureigis, Kaunas',
+          price: '',
+          was: '95 866',
+          reserved: false,
+        }),
       )
     case 'nothing':
       return html(response, EMPTY_RESULTS)

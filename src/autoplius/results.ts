@@ -18,7 +18,12 @@ export type Listing = {
 
 const RESULT_LINK = /<a\s+href="([^"]*)"\s+class="announcement-item[ "]/g
 const SUMMARY_ROW = /data-hidden-id="(\d+)">\s*<span class="hidden-announcement-summary">([^<]*)</g
-const RESULT_PRICE = /announcement-pricing-info">\s*(?:<[^>]+>\s*)*?<strong[^>]*>([^<]*)</
+/**
+ * The asking price: the first text inside <strong>, which a discounted car nests in tags of its own. It stops at the
+ * struck-through one, so a discount this cannot read is an error, never the old price.
+ */
+const RESULT_PRICE =
+  /announcement-pricing-info">\s*(?:<[^>]+>\s*)*?<strong[^>]*>\s*(?:<(?!\/strong|[^>]*\bstrike\b)[^>]+>\s*)*([^<]*)</
 
 /** The search's own "nothing found": only it proves a search found no cars. */
 const NO_RESULTS =

@@ -32,6 +32,22 @@ test('a search answers each car once, with its summary, price, reservation and p
   )
 })
 
+test('a discounted car is answered at its asking price, beside the ordinary ones', async () => {
+  const { client } = await world()
+  const answer = await client.call('autoplius_search', { query: 'lexus' })
+  assert.equal(answer.isError, false, answer.text)
+  assert.match(answer.text, /^\| 33204728 \| .* \| 45 900 € \| no \|/m)
+  assert.match(answer.text, /^\| 33149554 \| .* \| 81 044 € \| no \|/m)
+  assert.doesNotMatch(answer.text, /95 866/)
+})
+
+test('a discount with no readable asking price is an error, never the old price', async () => {
+  const { client } = await world()
+  const answer = await client.call('autoplius_search', { query: 'blank discount' })
+  assert.equal(answer.isError, true, answer.text)
+  assert.match(answer.text, /not one these tools can read/)
+})
+
 test("a search sends every filter as the site's own search does", async () => {
   const { client, site } = await world()
   const answer = await client.call('autoplius_search', {
