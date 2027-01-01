@@ -7,6 +7,8 @@ does this listing say about defects?", and it reads Lithuania's car classifieds 
 
 Zero dependencies: Node's own `fetch`, and nothing else.
 
+**Lietuviškai:** Naudotų automobilių paieška Autoplius.lt pagal kainą, metus ir ridą bei viso skelbimo duomenys: techninės savybės, VIN, jei jis nurodytas, ir aprašymas. Kaip įsidiegti: [lietuva.dev/lt/mcp/autoplius](https://lietuva.dev/lt/mcp/autoplius).
+
 ---
 
 ## What it can do
