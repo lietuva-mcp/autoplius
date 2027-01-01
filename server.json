@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.lietuva-mcp/autoplius",
+  "title": "Autoplius.lt",
+  "description": "Search used cars on Autoplius.lt by price, year and mileage, and read a listing.",
+  "websiteUrl": "https://lietuva.dev/mcp/autoplius",
+  "repository": {
+    "url": "https://github.com/lietuva-mcp/autoplius",
+    "source": "github"
+  },
+  "version": "0.2.2",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@lietuva-mcp/autoplius",
+      "version": "0.2.2",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
